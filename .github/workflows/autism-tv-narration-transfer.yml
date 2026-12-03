@@ -1,0 +1,48 @@
+name: Autism TV - Transfer narration for production
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/autism-tv-narration-transfer.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  transfer:
+    environment: AUTISM_TV_BATCH
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Autism-TV-Season-1-Narration
+          run-id: '47185542157'
+          github-token: ${{ github.token }}
+          path: source
+      - name: Convert protected archive to portable encrypted format
+        env:
+          AUTISM_TV_BATCH: ${{ secrets.AUTISM_TV_BATCH }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full gnupg
+          python - <<'PY'
+          import base64,gzip,json,os,subprocess,zipfile
+          from pathlib import Path
+          payload=json.loads(gzip.decompress(base64.b64decode(os.environ["AUTISM_TV_BATCH"])))
+          password=payload["password"]
+          subprocess.run(["7z","x","-p"+password,"source/Autism_TV_Season_1_Narration.7z","-oextracted"],check=True,stdout=subprocess.DEVNULL)
+          files=list(Path("extracted/narration").rglob("*.wav"))
+          assert len(files)==40
+          with zipfile.ZipFile("narration.zip","w",compression=zipfile.ZIP_DEFLATED,compresslevel=3) as z:
+              for f in Path("extracted").rglob("*"):
+                  if f.is_file(): z.write(f,f.relative_to("extracted"))
+          subprocess.run(["gpg","--batch","--yes","--pinentry-mode","loopback","--passphrase-fd","0","--symmetric","--cipher-algo","AES256","--output","Autism_TV_Narration.zip.gpg","narration.zip"],input=password.encode()+b"\n",check=True)
+          print("Verified 40 WAV files and produced encrypted transfer.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Autism-TV-Narration-Transfer
+          path: Autism_TV_Narration.zip.gpg
+          retention-days: 7
+          if-no-files-found: error
