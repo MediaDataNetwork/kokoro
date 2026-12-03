@@ -1,0 +1,41 @@
+name: Autism TV - Kokoro voice test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  voice-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install free speech engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng libsndfile1
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install 'kokoro>=0.9.4,<1' soundfile numpy
+      - name: Generate narration sample
+        run: |
+          mkdir -p output
+          python - <<'PY'
+          import numpy as np
+          import soundfile as sf
+          from kokoro import KPipeline
+          pipeline = KPipeline(lang_code='a', device='cpu')
+          text = "Welcome to Autism TV Originals. Different minds, different stories. Every person deserves to be heard, understood, and included. Join us as we explore stories of everyday life, friendship, and belonging."
+          audio = [np.asarray(waveform) for _, _, waveform in pipeline(text, voice='af_heart', speed=0.95)]
+          if not audio:
+              raise RuntimeError("No audio generated")
+          sf.write("output/Autism_TV_Voice_Test.wav", np.concatenate(audio), 24000, subtype="PCM_16")
+          print(sf.info("output/Autism_TV_Voice_Test.wav"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Autism-TV-Voice-Test
+          path: output/*.wav
+          if-no-files-found: error
+          retention-days: 7
