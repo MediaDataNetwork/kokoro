@@ -1,6 +1,10 @@
 name: Autism TV - Kokoro voice test
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/autism-tv-voice-test.yml'
 permissions:
   contents: read
 jobs:
